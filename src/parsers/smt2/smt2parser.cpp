@@ -1640,14 +1640,18 @@ namespace smt2 {
             check_underscore_next("invalid indexed identifier, '_' expected");
             check_identifier("invalid indexed identifier, symbol expected");
             symbol r = curr_id();
+            bool is_pb = r == symbol("pble") || r == symbol("pbge") || r == symbol("pbeq");
             next();
             while (!curr_is_rparen()) {
                 if (curr_is_int() || curr_is_bv()) {
-                    if (!curr_numeral().is_unsigned()) {
-                        m_param_stack.push_back(parameter(curr_numeral()));                       
+                    rational n = curr_numeral();
+                    // Pseudo-Boolean coefficients and bounds are signed values,
+                    // unlike machine-sized unsigned indices (e.g. rotate_left).
+                    if (!n.is_unsigned() || (is_pb && !n.is_int32())) {
+                        m_param_stack.push_back(parameter(n));
                     }
                     else {
-                        m_param_stack.push_back(parameter(curr_unsigned()));
+                        m_param_stack.push_back(parameter(n.get_unsigned()));
                     }
                     next();
                 }

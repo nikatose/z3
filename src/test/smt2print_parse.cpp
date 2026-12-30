@@ -796,7 +796,39 @@ static void test_solver_proof_log_printer() {
     VERIFY(chk_resp.find("(error") == std::string::npos);
 }
 
+static void test_large_pb_parameters() {
+    // Issue #12498: bounds and coefficients between 2^31 and 2^32
+    // must not be interpreted as negative numbers.
+    char const* values[] = {"2147483647", "2147483648", "4294967295", "4294967296"};
+    auto check = [](std::string const& spec, char const* expected) {
+        Z3_context ctx = Z3_mk_context(nullptr);
+        Z3_set_error_handler(ctx, setError);
+        is_error = false;
+        std::string response = Z3_eval_smtlib2_string(ctx, spec.c_str());
+        Z3_del_context(ctx);
+        ENSURE(!is_error);
+        ENSURE(response == expected);
+    };
+    for (auto value : values) {
+        std::string n(value);
+        check("(declare-const a Bool)(assert (not a))"
+              "(assert ((_ pbge " + n + " " + n + ") a))(check-sat)", "unsat\n");
+        check("(declare-const a Bool)(assert a)"
+              "(assert ((_ pbge " + n + " 1) a))(check-sat)", "unsat\n");
+        check("(declare-const a Bool)(assert a)"
+              "(assert ((_ pble 0 " + n + ") a))(check-sat)", "unsat\n");
+        check("(declare-const a Bool)(assert a)"
+              "(assert ((_ pble " + n + " 1) a))(check-sat)", "sat\n");
+    }
+    check("(declare-const a Bool)(declare-const b Bool)(assert a)(assert b)"
+          "(assert ((_ pbeq 0 4294967295 1) a b))(check-sat)", "unsat\n");
+    // Non-PB indexed operators can still use the full unsigned range.
+    check("(assert (not (= ((_ rotate_left 2147483648) #b001) #b100)))"
+          "(check-sat)", "unsat\n");
+}
+
 void tst_smt2print_parse() {
+    test_large_pb_parameters();
     test_duplicate_declaration_option();
     test_quoted_symbol_printing();
     test_binary_concat_printing();
